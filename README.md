@@ -14,6 +14,7 @@ Where and when to go shellfishing in Washington State.
 - Push alerts for good days at your favorite beaches, plus a home-screen widget with the tide height now and tap-to-refresh.
 <!-- site-summary:end -->
 
+<!-- site-icon: apps/mobile/assets/images/icon.png -->
 <!-- site-screenshot: docs/screenshot.jpg -->
 ![Screenshot of Coastal Forager](docs/screenshot.jpg)
 
