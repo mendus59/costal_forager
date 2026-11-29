@@ -1,7 +1,7 @@
 # Coastal Forager
 
 <!-- site-summary:start -->
-<!-- This section is this project's card on https://mendus59.github.io and is copied there daily.
+<!-- This section is this project's card on https://patmendus.com and is copied there daily.
      Keep it true of what's on main: one plain-text summary line (max 160 characters), then 1-6 short bullets.
      See CLAUDE.md ("Site summary"). -->
 Where and when to go shellfishing in Washington State.
@@ -99,7 +99,7 @@ backend). Everything is cached on the device, so it opens offline.
 ### Web app on GitHub Pages
 
 Each push to `main` publishes the web build to
-https://mendus59.github.io/costal_forager/ via `.github/workflows/web-pages.yml`.
+https://patmendus.com/costal_forager/ via `.github/workflows/web-pages.yml`.
 The build sets `EXPO_BASE_URL=/costal_forager` (read in `apps/mobile/app.config.js`)
 so assets and routes live under the repo path. One-time setup: Settings > Pages >
 Source = GitHub Actions.
