@@ -12,6 +12,15 @@ export default function Root({ children }: { children: ReactNode }) {
         <meta charSet="utf-8" />
         <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
         <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
+        <meta name="description" content="Where and when to go shellfishing in Washington State: beach safety, seasons and the best low tides." />
+        <meta property="og:type" content="website" />
+        <meta property="og:title" content="Coastal Forager" />
+        <meta property="og:description" content="Where and when to go shellfishing in Washington State: beach safety, seasons and the best low tides." />
+        <meta property="og:url" content="https://patmendus.com/costal_forager/" />
+        <meta property="og:image" content="https://patmendus.com/assets/screenshots/coastal-forager.jpg" />
+        <meta property="og:image:width" content="1280" />
+        <meta property="og:image:height" content="800" />
+        <meta name="twitter:card" content="summary_large_image" />
 
         {/*
           Disable body scrolling on web. This makes ScrollView components work closer to how they do on native.
