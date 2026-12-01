@@ -31,6 +31,8 @@ export default function Root({ children }: { children: ReactNode }) {
         {/* Using raw CSS styles as an escape-hatch to ensure the background color never flickers in dark-mode. */}
         <style dangerouslySetInnerHTML={{ __html: responsiveBackground }} />
         {/* Add any additional <head> elements that you want globally available on web... */}
+        {/* Privacy-friendly visit counter (no cookies): https://www.goatcounter.com */}
+        <script data-goatcounter="https://patmendus.goatcounter.com/count" async src="https://gc.zgo.at/count.js" />
       </head>
       <body>{children}</body>
     </html>
