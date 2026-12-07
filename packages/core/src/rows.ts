@@ -5,6 +5,7 @@
 import { parseStatus, type DohBeach } from "./doh.ts";
 import type { BeachContext } from "./scoring.ts";
 import type { RazorClamBeach, SpeciesId } from "./species.ts";
+import type { DigStatus, RazorDigDay } from "./wdfw.ts";
 
 /** Select list for `beaches` that yields a BeachRow. */
 export const BEACH_SELECT =
@@ -52,7 +53,32 @@ export interface BeachRow {
 export interface DigRow {
   dig_date: string;
   razor_beach: RazorClamBeach;
+  /** Missing on rows read before the status column existed: treat as approved. */
+  status?: DigStatus;
+  cancelled?: boolean;
+  low_at?: string | null;
+  low_tide_ft?: number | string | null;
 }
+
+/** A `razor_digs` row as a dig day. */
+export const digDayFromRow = (r: DigRow): RazorDigDay => ({
+  date: r.dig_date,
+  beach: r.razor_beach,
+  status: r.cancelled ? "cancelled" : (r.status ?? "approved"),
+  lowAt: r.low_at ?? null,
+  lowTideFt: r.low_tide_ft == null ? null : Number(r.low_tide_ft),
+});
+
+/** A dig day as a `razor_digs` row (for upserts). */
+export const rowFromDigDay = (d: RazorDigDay, sourceUrl: string | null) => ({
+  dig_date: d.date,
+  razor_beach: d.beach,
+  status: d.status,
+  cancelled: d.status === "cancelled",
+  low_at: d.lowAt,
+  low_tide_ft: d.lowTideFt,
+  source_url: sourceUrl,
+});
 
 const range = (start: string | null, end: string | null) => (start && end ? { start, end } : null);
 
@@ -88,8 +114,15 @@ export function dohFromRow(r: BeachRow): DohBeach {
   };
 }
 
-export const digDatesFor = (razorBeach: RazorClamBeach | null, digs: readonly DigRow[]): string[] =>
-  razorBeach ? digs.filter((d) => d.razor_beach === razorBeach).map((d) => d.dig_date) : [];
+/** Dates of `razorBeach`'s digs with the given status (approved by default). */
+export const digDatesFor = (
+  razorBeach: RazorClamBeach | null,
+  digs: readonly DigRow[],
+  status: DigStatus = "approved",
+): string[] =>
+  razorBeach
+    ? digs.filter((d) => d.razor_beach === razorBeach && digDayFromRow(d).status === status).map((d) => d.dig_date)
+    : [];
 
 export const absentSpeciesOf = (r: Pick<BeachRow, "beach_species">): SpeciesId[] =>
   (r.beach_species ?? []).filter((x) => x.abundance === "absent").map((x) => x.species_id);
@@ -105,6 +138,7 @@ export function contextFromRow(r: BeachRow, digs: readonly DigRow[]): BeachConte
     doh: r.beach_status ? dohFromRow(r) : null,
     razorBeach: r.razor_beach,
     razorDigDates: digDatesFor(r.razor_beach, digs),
+    razorTentativeDates: digDatesFor(r.razor_beach, digs, "tentative"),
     absentSpecies: absentSpeciesOf(r),
   };
 }
