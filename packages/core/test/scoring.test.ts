@@ -101,6 +101,23 @@ describe("gate", () => {
     expect(gate("razor_clam", mocrocks, "2026-10-26", "2026-10-20").legal).toBe(true);
     expect(gate("razor_clam", mocrocks, "2026-10-27", "2026-10-20").legal).toBe(false);
   });
+
+  it("keeps razor clams closed on tentative dig days", () => {
+    const twin: BeachContext = {
+      bidn: "razor-twin",
+      name: "Twin Harbors",
+      location: { lat: 46.86, lng: -124.11 },
+      region: "pacific_coast",
+      doh: null,
+      razorBeach: "Twin Harbors",
+      razorDigDates: ["2026-12-07"],
+      razorTentativeDates: ["2026-12-21"],
+    };
+    expect(gate("razor_clam", twin, "2026-12-07", "2026-12-07").legal).toBe(true);
+    const g = gate("razor_clam", twin, "2026-12-21", "2026-12-07");
+    expect(g.legal).toBe(false);
+    expect(!g.legal && g.reason).toMatch(/Tentative/);
+  });
 });
 
 describe("scoreDay", () => {

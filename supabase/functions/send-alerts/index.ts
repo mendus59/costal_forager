@@ -88,7 +88,7 @@ Deno.serve((req) =>
       rows.push(...(must(await db.from("beaches").select(BEACH_SELECT).in("bidn", part)) as unknown as BeachRow[]));
     }
     const digs = must(
-      await db.from("razor_digs").select("dig_date, razor_beach").eq("cancelled", false).gte("dig_date", today),
+      await db.from("razor_digs").select("dig_date, razor_beach, status, cancelled").eq("cancelled", false).gte("dig_date", today),
     ) as DigRow[];
     const contexts = new Map<string, BeachContext>();
     const stationOf = new Map<string, string>();

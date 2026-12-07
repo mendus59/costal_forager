@@ -4,7 +4,8 @@
  * The app prefers the Supabase backend, which the sync jobs keep filled with
  * DOH status, NOAA tides, WDFW razor clam digs and beach harvest profiles.
  * If the backend is unreachable or not deployed yet, it falls back to reading
- * the DOH layer and NOAA directly (no razor digs or profiles in that mode).
+ * the DOH layer and NOAA directly (no harvest profiles in that mode). Razor clam
+ * digs always include the schedule bundled in packages/core/src/razor-schedule.ts.
  * Everything is cached in AsyncStorage so the app opens fast and works offline.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -14,7 +15,7 @@ import {
   BEACH_SELECT,
   beachPoint,
   dateChunks,
-  digDatesFor,
+  digDayFromRow,
   dohFromRow,
   dohQueryUrl,
   localDateKey,
@@ -33,9 +34,11 @@ import {
   type DigRow,
   type DohBeach,
   type RazorClamBeach,
+  type RazorDigDay,
   type SpeciesId,
   type TideEvent,
   type TideStation,
+  withScheduledDigs,
 } from '@costal-forager/core';
 
 import { supabase } from './supabase';
@@ -82,8 +85,12 @@ export interface Beach extends DohBeach {
   region: 'puget_sound' | 'pacific_coast';
   location: { lat: number; lng: number } | null;
   razorBeach: RazorClamBeach | null;
-  /** Announced razor clam dig dates for this beach's razor area. */
+  /** WDFW-approved razor clam dig dates for this beach's razor area. */
   razorDigDates: string[];
+  /** Tentative (not yet approved) dig dates. */
+  razorTentativeDates: string[];
+  /** Approved and tentative digs for this beach's razor area, by date. */
+  razorDigs: RazorDigDay[];
   /** Species the WDFW harvest profile says are absent. */
   absentSpecies: SpeciesId[];
   /** Tide station assigned by the backend, if any. */
@@ -121,10 +128,10 @@ async function fetchSupabase(): Promise<{ beaches: BeachRow[]; digs: DigRow[] }>
       .order('bidn')
       .range(from, to) as unknown as PromiseLike<{ data: BeachRow[] | null; error: unknown }>,
   );
+  // '*' so the app still works against a backend that predates the status column.
   const digsP = supabase
     .from('razor_digs')
-    .select('dig_date, razor_beach')
-    .eq('cancelled', false)
+    .select('*')
     .gte('dig_date', addDays(localDateKey(new Date()), -1));
   const [beaches, { data: digs, error }] = await Promise.all([beachesP, digsP]);
   if (beaches.length === 0) throw new Error('Backend has no beaches yet');
@@ -132,14 +139,29 @@ async function fetchSupabase(): Promise<{ beaches: BeachRow[]; digs: DigRow[] }>
   return { beaches, digs: (digs ?? []) as DigRow[] };
 }
 
-function fromRow(r: BeachRow, digs: DigRow[]): Beach {
+/** Stored digs (if any) merged with the bundled schedule, from yesterday on. */
+function allDigs(rows: DigRow[]): RazorDigDay[] {
+  const since = addDays(localDateKey(new Date()), -1);
+  return withScheduledDigs(rows.map(digDayFromRow)).filter((d) => d.date >= since);
+}
+
+function razorFields(razorBeach: RazorClamBeach | null, digs: RazorDigDay[]) {
+  const mine = razorBeach ? digs.filter((d) => d.beach === razorBeach && d.status !== 'cancelled') : [];
+  return {
+    razorBeach,
+    razorDigs: mine,
+    razorDigDates: mine.filter((d) => d.status === 'approved').map((d) => d.date),
+    razorTentativeDates: mine.filter((d) => d.status === 'tentative').map((d) => d.date),
+  };
+}
+
+function fromRow(r: BeachRow, digs: RazorDigDay[]): Beach {
   const doh = dohFromRow(r);
   return {
     ...doh,
     region: r.region,
     location: doh.midpoint,
-    razorBeach: r.razor_beach,
-    razorDigDates: digDatesFor(r.razor_beach, digs),
+    ...razorFields(r.razor_beach, digs),
     absentSpecies: absentSpeciesOf(r),
     station: r.station_id
       ? { id: r.station_id, name: r.tide_stations?.name ?? r.station_id, km: Number(r.station_km ?? 0) }
@@ -162,6 +184,7 @@ async function fetchDohPages(): Promise<unknown[]> {
 }
 
 function fromDoh(pages: unknown[]): Beach[] {
+  const digs = allDigs([]);
   const byBidn = new Map<string, Beach>();
   for (const page of pages) {
     for (const b of parseDohQuery(page).beaches) {
@@ -171,8 +194,7 @@ function fromDoh(pages: unknown[]): Beach[] {
         updatedAt: b.updatedAt ? new Date(b.updatedAt) : null,
         region: regionOf(b),
         location: beachPoint(b),
-        razorBeach: razorBeachFor(b.name),
-        razorDigDates: [],
+        ...razorFields(razorBeachFor(b.name), digs),
         absentSpecies: [],
         station: null,
       });
@@ -192,7 +214,8 @@ export async function loadBeaches(force = false): Promise<Beach[]> {
   let list: Beach[];
   try {
     const { beaches, digs } = await cached(BEACHES_SB_KEY, maxAge, fetchSupabase);
-    list = beaches.map((r) => fromRow(r, digs));
+    const all = allDigs(digs);
+    list = beaches.map((r) => fromRow(r, all));
     lastSource = 'supabase';
   } catch {
     list = fromDoh(await cached(BEACHES_DOH_KEY, maxAge, fetchDohPages));
@@ -204,7 +227,10 @@ export async function loadBeaches(force = false): Promise<Beach[]> {
 /** Beaches from cache only (any age), for background work with no network. */
 export async function loadCachedBeaches(): Promise<Beach[]> {
   const sb = await cachedStale<{ beaches: BeachRow[]; digs: DigRow[] }>(BEACHES_SB_KEY);
-  if (sb) return sb.beaches.map((r) => fromRow(r, sb.digs));
+  if (sb) {
+    const all = allDigs(sb.digs);
+    return sb.beaches.map((r) => fromRow(r, all));
+  }
   const doh = await cachedStale<unknown[]>(BEACHES_DOH_KEY);
   return doh ? fromDoh(doh) : [];
 }
@@ -281,6 +307,7 @@ export function toContext(b: Beach): BeachContext | null {
     doh: b.status === 'unknown' && !b.clamSeason ? null : b,
     razorBeach: b.razorBeach,
     razorDigDates: b.razorDigDates,
+    razorTentativeDates: b.razorTentativeDates,
     absentSpecies: b.absentSpecies,
   };
 }
