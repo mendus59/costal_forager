@@ -46,6 +46,13 @@ export interface Species {
   hoursBeforeLow: number;
   hoursAfterLow: number;
   seasonGroup: SeasonGroup;
+  /**
+   * Months (1-12) when the species is at its best to eat. This is a quality
+   * preference on top of the legal season, not a rule; every value is an
+   * estimate from common Pacific Northwest guidance (see the month lists
+   * above SPECIES).
+   */
+  bestMonths: readonly number[];
   region: Region;
   dailyLimit: string;
   minSize: string | null;
@@ -54,6 +61,14 @@ export interface Species {
   isClam: boolean;
   notes: string;
 }
+
+const ALL_YEAR = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+/** September to April, the "months with an R": oysters spawn and Vibrio peaks in summer. */
+const R_MONTHS = [1, 2, 3, 4, 9, 10, 11, 12];
+/** October to April: mussels spawn and biotoxin risk peaks in late spring and summer. */
+const COLD_MONTHS = [1, 2, 3, 4, 10, 11, 12];
+/** November to March, matching the Pacific coast season. */
+const WINTER = [1, 2, 3, 11, 12];
 
 export const SPECIES: readonly Species[] = [
   {
@@ -66,6 +81,7 @@ export const SPECIES: readonly Species[] = [
     hoursBeforeLow: 2,
     hoursAfterLow: 0,
     seasonGroup: "razor",
+    bestMonths: ALL_YEAR,
     region: "pacific_coast",
     dailyLimit: "Set per dig (15 to 20 recently); keep the first clams dug",
     minSize: null,
@@ -84,6 +100,7 @@ export const SPECIES: readonly Species[] = [
     hoursBeforeLow: 1,
     hoursAfterLow: 1,
     seasonGroup: "clam",
+    bestMonths: ALL_YEAR,
     region: "puget_sound",
     dailyLimit: "1 (keep the first dug)",
     minSize: null,
@@ -101,6 +118,7 @@ export const SPECIES: readonly Species[] = [
     hoursBeforeLow: 1.5,
     hoursAfterLow: 1.5,
     seasonGroup: "clam",
+    bestMonths: ALL_YEAR,
     region: "puget_sound",
     dailyLimit: "First 7 dug",
     minSize: null,
@@ -118,6 +136,7 @@ export const SPECIES: readonly Species[] = [
     hoursBeforeLow: 2,
     hoursAfterLow: 2,
     seasonGroup: "clam",
+    bestMonths: ALL_YEAR,
     region: "puget_sound",
     dailyLimit: "40 clams / 10 lb combined",
     minSize: "1.5 in",
@@ -135,6 +154,7 @@ export const SPECIES: readonly Species[] = [
     hoursBeforeLow: 2,
     hoursAfterLow: 2,
     seasonGroup: "clam",
+    bestMonths: ALL_YEAR,
     region: "puget_sound",
     dailyLimit: "40 clams / 10 lb combined",
     minSize: "1.5 in",
@@ -152,6 +172,7 @@ export const SPECIES: readonly Species[] = [
     hoursBeforeLow: 2,
     hoursAfterLow: 2,
     seasonGroup: "clam",
+    bestMonths: ALL_YEAR,
     region: "puget_sound",
     dailyLimit: "40 clams / 10 lb combined",
     minSize: "1.5 in",
@@ -169,6 +190,7 @@ export const SPECIES: readonly Species[] = [
     hoursBeforeLow: 2,
     hoursAfterLow: 2,
     seasonGroup: "clam",
+    bestMonths: ALL_YEAR,
     region: "puget_sound",
     dailyLimit: "40 clams / 10 lb combined",
     minSize: "2.5 in",
@@ -186,6 +208,7 @@ export const SPECIES: readonly Species[] = [
     hoursBeforeLow: 2,
     hoursAfterLow: 2,
     seasonGroup: "clam",
+    bestMonths: ALL_YEAR,
     region: "puget_sound",
     dailyLimit: "40 clams / 10 lb combined",
     minSize: null,
@@ -203,6 +226,7 @@ export const SPECIES: readonly Species[] = [
     hoursBeforeLow: 2,
     hoursAfterLow: 2,
     seasonGroup: "clam",
+    bestMonths: ALL_YEAR,
     region: "puget_sound",
     dailyLimit: "40 clams / 10 lb combined",
     minSize: null,
@@ -220,6 +244,7 @@ export const SPECIES: readonly Species[] = [
     hoursBeforeLow: 2,
     hoursAfterLow: 2,
     seasonGroup: "oyster",
+    bestMonths: R_MONTHS,
     region: "puget_sound",
     dailyLimit: "18; shuck on the beach",
     minSize: "2.5 in",
@@ -237,6 +262,7 @@ export const SPECIES: readonly Species[] = [
     hoursBeforeLow: 2,
     hoursAfterLow: 2,
     seasonGroup: "mussel",
+    bestMonths: COLD_MONTHS,
     region: "both",
     dailyLimit: "10 lb in shell",
     minSize: null,
@@ -254,6 +280,7 @@ export const SPECIES: readonly Species[] = [
     hoursBeforeLow: 1.5,
     hoursAfterLow: 1.5,
     seasonGroup: "barnacle",
+    bestMonths: WINTER,
     region: "both",
     dailyLimit: "10 lb whole or 5 lb stalks",
     minSize: null,
@@ -271,6 +298,7 @@ export const SPECIES: readonly Species[] = [
     hoursBeforeLow: 2,
     hoursAfterLow: 2,
     seasonGroup: "year_round",
+    bestMonths: ALL_YEAR,
     region: "puget_sound",
     dailyLimit: "10 dozen",
     minSize: null,
@@ -293,3 +321,21 @@ export const CLAM_IDS: readonly SpeciesId[] = SPECIES.filter((s) => s.isClam).ma
 /** The five coastal razor clam management beaches. */
 export const RAZOR_CLAM_BEACHES = ["Long Beach", "Twin Harbors", "Copalis", "Mocrocks", "Kalaloch"] as const;
 export type RazorClamBeach = (typeof RAZOR_CLAM_BEACHES)[number];
+
+/** Is local date `key` ("YYYY-MM-DD") in the species' best months? */
+export function inBestSeason(sp: Pick<Species, "bestMonths">, key: string): boolean {
+  return sp.bestMonths.includes(Number(key.slice(5, 7)));
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "Sep to Apr", or "All year". */
+export function bestSeasonText(sp: Pick<Species, "bestMonths">): string {
+  const m = new Set(sp.bestMonths);
+  if (m.size >= 12) return "All year";
+  // Find the first month of the run (a month in the set whose previous month is not).
+  const start = [...m].find((x) => !m.has(((x + 10) % 12) + 1)) ?? sp.bestMonths[0];
+  let end = start;
+  while (m.has((end % 12) + 1) && (end % 12) + 1 !== start) end = (end % 12) + 1;
+  return `${MONTHS[start - 1]} to ${MONTHS[end - 1]}`;
+}

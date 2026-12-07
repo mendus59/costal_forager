@@ -5,6 +5,7 @@ import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, TextInp
 
 import { Chip, StatusBadge } from '@/components/Badges';
 import { FavoriteButton } from '@/components/FavoriteButton';
+import { NextGoodDayLine } from '@/components/NextGoodDay';
 import { Text, View, useThemeColor } from '@/components/Themed';
 import { toContext, type Beach } from '@/lib/data';
 import { useBeaches } from '@/lib/hooks';
@@ -116,6 +117,7 @@ function BeachRow({ beach }: { beach: Beach }) {
               </Text>
             ) : null}
           </View>
+          <NextGoodDayLine beach={beach} />
         </Pressable>
       </Link>
     </View>

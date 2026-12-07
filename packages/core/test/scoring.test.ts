@@ -58,15 +58,34 @@ describe("gate", () => {
   });
 
   it("allows a future in-season day at a beach closed today only for the season", () => {
+    // 2027 season dates are not published yet, so this year's dates are carried forward.
     const g = gate("oyster", potlatch, "2027-04-10", "2026-11-01");
-    // 2027 season dates are not published yet, so this is still out of season.
-    expect(g.legal).toBe(false);
+    expect(g.legal).toBe(true);
+    if (g.legal) expect(g.cautions).toContain("Season dates assumed to repeat; check WDFW");
     const nextYear = context(potlatchDoh, {
       doh: { ...potlatchDoh, clamSeason: { start: "2027-04-01", end: "2027-05-31" }, oysterSeason: null },
     });
     const g2 = gate("oyster", nextYear, "2027-04-10", "2026-11-01");
     expect(g2.legal).toBe(true);
     if (g2.legal) expect(g2.cautions[0]).toMatch(/DOH must reopen/);
+  });
+
+  it("carries this year's season forward but not stale or out-of-season dates", () => {
+    const withSeason = (start: string, end: string) =>
+      context(mapleDoh, { doh: { ...mapleDoh, clamSeason: { start, end }, oysterSeason: null } });
+    const may = withSeason("2026-05-01", "2026-05-31");
+    expect(gate("manila_clam", may, "2027-05-15", "2026-12-07").legal).toBe(true);
+    expect(gate("manila_clam", may, "2027-06-15", "2026-12-07").legal).toBe(false);
+    // Earlier in the published year but outside it stays closed.
+    expect(gate("manila_clam", may, "2026-04-15", "2026-04-01").legal).toBe(false);
+    // Year-round seasons keep going into next year.
+    expect(gate("manila_clam", withSeason("2026-01-01", "2026-12-31"), "2027-07-01", "2026-12-07").legal).toBe(true);
+    // DOH marks closed-year-round beaches with old dates; never project those.
+    expect(gate("manila_clam", withSeason("2019-01-01", "2019-01-01"), "2027-01-01", "2026-12-07").legal).toBe(false);
+    // Seasons over New Year wrap.
+    const winter = withSeason("2026-11-01", "2027-05-01");
+    expect(gate("manila_clam", winter, "2027-12-01", "2026-12-07").legal).toBe(true);
+    expect(gate("manila_clam", winter, "2027-07-01", "2026-12-07").legal).toBe(false);
   });
 
   it("opens year-round beaches with DOH advisories as cautions", () => {

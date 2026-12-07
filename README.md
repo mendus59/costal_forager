@@ -7,7 +7,7 @@
 Where and when to go shellfishing in Washington State.
 
 - Shows which public beaches are safe and in season for each species, from WA DOH, WDFW and NOAA data synced on a schedule.
-- Finds the next day the tide is low enough during the hours you want to be out, and rates each day.
+- Shows each beach's next good foraging day for your species, hours, best seasons, projected closures and low tide height.
 - Shows the water height hour by hour, and every high and low up to 8 weeks ahead, for any beach or NOAA tide station.
 - Shows temperature, weather, wind speed and wind direction now, hour by hour and for 7 days at each beach and station.
 - A tide map of every NOAA station in the US, with a 24-hour slider, place search and a 7-day view per station.

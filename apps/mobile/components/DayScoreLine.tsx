@@ -1,4 +1,4 @@
-import { getSpecies, type DayScore } from '@costal-forager/core';
+import { bestSeasonText, getSpecies, type DayScore } from '@costal-forager/core';
 import { StyleSheet, View } from 'react-native';
 
 import { fmtFt, fmtTime } from '@/lib/format';
@@ -28,7 +28,8 @@ export function DayScoreLine({
       detail += ` · go ${fmtTime(score.best.usable.start)}–${fmtTime(score.best.usable.end)}`;
     }
   }
-  const cautions = score.gate.legal && !hideCautions ? score.gate.cautions : [];
+  const cautions = score.gate.legal && !hideCautions ? [...score.gate.cautions] : [];
+  if (score.gate.legal && !score.bestSeason) cautions.unshift(`Outside its best season (${bestSeasonText(sp)})`);
   return (
     <View style={styles.row}>
       <RatingBadge rating={score.rating} />
