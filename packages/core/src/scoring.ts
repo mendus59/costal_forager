@@ -15,7 +15,7 @@
 import type { DateRange, DohStatus } from "./doh.ts";
 import type { LatLng } from "./geo.ts";
 import type { TideEvent } from "./noaa.ts";
-import { getSpecies, type RazorClamBeach, type Species, type SpeciesId } from "./species.ts";
+import { getSpecies, inBestSeason, type RazorClamBeach, type Species, type SpeciesId } from "./species.ts";
 import { sunTimes } from "./sun.ts";
 import { addDays, dayOfWeek, localDateKey, parseDateKey, WA_TZ, zonedTime } from "./time.ts";
 
@@ -36,6 +36,11 @@ export interface ScoringPrefs {
   daysOfWeek?: number[];
   /** Minimum minutes of overlap with the window for a low to count. */
   minOverlapMinutes?: number;
+  /**
+   * When true, "next good day" searches also count days outside a species'
+   * best months. Off (undefined) by default, so best-season days come first.
+   */
+  ignoreBestSeason?: boolean;
 }
 
 export const DEFAULT_PREFS: ScoringPrefs = {
@@ -70,7 +75,28 @@ export interface BeachContext {
 
 export type Gate = { legal: true; cautions: string[] } | { legal: false; reason: string };
 
-const inRange = (key: string, r: DateRange | null) => !!r && key >= r.start && key <= r.end;
+type SeasonFit = "in" | "projected" | "out";
+
+/**
+ * Is `key` inside a WDFW season? DOH publishes only this year's dates, but
+ * Puget Sound seasons repeat each year, so a date past the published end is
+ * checked against the same calendar dates ("projected"). Only seasons from
+ * this year or last year are projected: older dates mark beaches that are
+ * closed year-round.
+ */
+function seasonFit(key: string, r: DateRange | null, todayKey: string): SeasonFit {
+  if (!r) return "out";
+  if (r.start <= r.end && key >= r.start && key <= r.end) return "in";
+  if (r.start > r.end && (key >= r.start || key <= r.end)) return "in";
+  if (key <= r.end || Number(r.start.slice(0, 4)) < Number(todayKey.slice(0, 4)) - 1) return "out";
+  const md = key.slice(5);
+  const s = r.start.slice(5);
+  const e = r.end.slice(5);
+  // A season that runs over New Year (e.g. Nov 1 to May 1) wraps.
+  const wraps = r.end.slice(0, 4) > r.start.slice(0, 4) || e < s;
+  return (wraps ? md >= s || md <= e : md >= s && md <= e) ? "projected" : "out";
+}
+
 
 /** Nov 1 to Mar 31, the Pacific coast mussel and goose barnacle season. */
 function inWinterSeason(key: string): boolean {
@@ -78,21 +104,24 @@ function inWinterSeason(key: string): boolean {
   return m >= 11 || m <= 3;
 }
 
-function inSeason(sp: Species, beach: BeachContext, key: string): boolean {
+function inSeason(sp: Species, beach: BeachContext, key: string, todayKey: string): SeasonFit {
   const doh = beach.doh;
+  const yes = (v: boolean): SeasonFit => (v ? "in" : "out");
   switch (sp.seasonGroup) {
     case "razor":
-      return beach.razorBeach !== null && beach.razorDigDates.includes(key);
+      return yes(beach.razorBeach !== null && beach.razorDigDates.includes(key));
     case "clam":
-      return inRange(key, doh?.clamSeason ?? null);
+      return seasonFit(key, doh?.clamSeason ?? null, todayKey);
     case "oyster":
-      return inRange(key, doh?.oysterSeason ?? doh?.clamSeason ?? null);
+      return seasonFit(key, doh?.oysterSeason ?? doh?.clamSeason ?? null, todayKey);
     case "mussel":
-      return beach.region === "pacific_coast" ? inWinterSeason(key) : inRange(key, doh?.clamSeason ?? null);
+      return beach.region === "pacific_coast"
+        ? yes(inWinterSeason(key))
+        : seasonFit(key, doh?.clamSeason ?? null, todayKey);
     case "barnacle":
-      return beach.region === "pacific_coast" ? inWinterSeason(key) : true;
+      return beach.region === "pacific_coast" ? yes(inWinterSeason(key)) : "in";
     case "year_round":
-      return true;
+      return "in";
   }
 }
 
@@ -107,7 +136,7 @@ export function gate(speciesId: SpeciesId, beach: BeachContext, key: string, tod
   }
   // Razor clam beaches are opened by WDFW announcement, not the DOH layer.
   if (sp.seasonGroup === "razor") {
-    return inSeason(sp, beach, key)
+    return inSeason(sp, beach, key, todayKey) === "in"
       ? { legal: true, cautions: key > todayKey ? ["Digs can be cancelled if toxin tests change"] : [] }
       : {
           legal: false,
@@ -118,16 +147,18 @@ export function gate(speciesId: SpeciesId, beach: BeachContext, key: string, tod
   }
   const doh = beach.doh;
   if (!doh) return { legal: false, reason: "Not monitored by DOH; check the DOH safety map" };
-  if (!inSeason(sp, beach, key)) return { legal: false, reason: "WDFW season closed" };
+  const season = inSeason(sp, beach, key, todayKey);
+  if (season === "out") return { legal: false, reason: "WDFW season closed" };
 
   const closedNow = doh.status === "closed" || doh.closedFor === "all" || doh.closedFor.includes(speciesId);
   const cautions: string[] = [];
   if (closedNow) {
     // DOH's status is today's. If today is out of season, "closed" may only
     // reflect the season, so a later in-season day is not ruled out.
-    if (key === todayKey || inSeason(sp, beach, todayKey)) return { legal: false, reason: "Closed by DOH" };
+    if (key === todayKey || inSeason(sp, beach, todayKey, todayKey) !== "out") return { legal: false, reason: "Closed by DOH" };
     cautions.push("Closed today; DOH must reopen it before this date");
   }
+  if (season === "projected") cautions.push("Season dates assumed to repeat; check WDFW");
   if (doh.status === "conditional") cautions.push("Conditionally open; check DOH");
   if (doh.status === "unclassified") cautions.push("Not evaluated by DOH for pollution");
   if (doh.vibrio) cautions.push("Vibrio advisory; cook shellfish thoroughly");
@@ -188,6 +219,8 @@ export interface DayScore {
   gate: Gate;
   /** False when the user's day-of-week filter excludes this day. */
   allowedDay: boolean;
+  /** True when the date is in the species' best months. */
+  bestSeason: boolean;
 }
 
 function scoreLow(sp: Species, low: TideEvent, accept: Interval, prefs: ScoringPrefs): LowScore {
@@ -265,6 +298,7 @@ export function scoreDay(
     best,
     gate: g,
     allowedDay,
+    bestSeason: inBestSeason(sp, key),
   };
 }
 
@@ -296,6 +330,63 @@ export function nextIdealDays(
     if (s.allowedDay && RATING_ORDER[s.rating] >= RATING_ORDER[minRating]) out.push(s);
   }
   return out;
+}
+
+export interface BeachDay {
+  date: string;
+  /** Every species rated at least the minimum that day, best first. */
+  picks: DayScore[];
+  /** True when no species is in its best months that day (only when no best-season day was found). */
+  outsideBestSeason: boolean;
+}
+
+export interface BeachSearchOptions extends SearchOptions {
+  /** Skip lows whose usable window has ended before this time (e.g. earlier today). */
+  now?: Date;
+}
+
+/**
+ * The next good foraging days at one beach for the user's species. A day
+ * counts when any species is legal (WDFW season and the DOH status projected
+ * forward), on an allowed weekday, rated at least `minRating` (tide height and
+ * the user's hours), and in its best months. If no best-season day turns up in
+ * the search window, it falls back to good days outside the best season and
+ * flags them, so a beach is never blank just for being off-season.
+ */
+export function nextGoodBeachDays(
+  speciesIds: readonly SpeciesId[],
+  beach: BeachContext,
+  tides: readonly TideEvent[],
+  prefs: ScoringPrefs = DEFAULT_PREFS,
+  opts: BeachSearchOptions,
+): BeachDay[] {
+  const { fromKey, days = 365, minRating = "good", limit = 1, now } = opts;
+  const todayKey = opts.todayKey ?? fromKey;
+  const strict = !prefs.ignoreBestSeason;
+  const found: BeachDay[] = [];
+  const fallback: BeachDay[] = [];
+  for (let i = 0; i < days && found.length < limit; i++) {
+    const key = addDays(fromKey, i);
+    if (prefs.daysOfWeek && !prefs.daysOfWeek.includes(dayOfWeek(key))) continue;
+    const good: DayScore[] = [];
+    for (const id of speciesIds) {
+      // Gate first: most days at a closed beach fail here without tide math.
+      if (!gate(id, beach, key, todayKey).legal) continue;
+      const s = scoreDay(id, beach, key, tides, prefs, todayKey);
+      if (RATING_ORDER[s.rating] < RATING_ORDER[minRating]) continue;
+      if (now && s.best?.usable && s.best.usable.end.getTime() <= now.getTime()) continue;
+      good.push(s);
+    }
+    if (!good.length) continue;
+    good.sort((a, b) => Number(b.bestSeason) - Number(a.bestSeason) || b.score - a.score);
+    const inSeason = good.filter((s) => s.bestSeason);
+    if (!strict || inSeason.length) {
+      found.push({ date: key, picks: strict ? inSeason : good, outsideBestSeason: !inSeason.length });
+    } else if (fallback.length < limit) {
+      fallback.push({ date: key, picks: good, outsideBestSeason: true });
+    }
+  }
+  return found.length ? found : fallback;
 }
 
 /** The best-rated species for a beach on one day: drives widgets and notifications. */

@@ -83,7 +83,8 @@ export function mergeStates(local: SyncedState, remote: RemoteState | null): Syn
   return {
     favoriteBeaches: union(remote.favoriteBeaches, local.favoriteBeaches),
     favoriteSpecies: SPECIES.map((s) => s.id).filter((id) => species.includes(id)),
-    prefs: remote.customized ? remote.prefs : local.prefs,
+    // The best-season switch is kept on the device (the account has no column for it).
+    prefs: remote.customized ? { ...remote.prefs, ignoreBestSeason: local.prefs.ignoreBestSeason } : local.prefs,
     notify: remote.customized ? remote.notify : local.notify,
   };
 }

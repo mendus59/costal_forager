@@ -1,4 +1,4 @@
-import { addDays, bestOfDay, localDateKey, nextIdealDays, type DayScore, type SpeciesId } from '@costal-forager/core';
+import { addDays, bestOfDay, localDateKey, nextGoodBeachDays, type DayScore } from '@costal-forager/core';
 import { Link } from 'expo-router';
 import { useMemo } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet } from 'react-native';
@@ -78,15 +78,13 @@ function FavoriteCard({ beach, today }: { beach: Beach; today: string }) {
     if (!ctx || !tides.data) return { best: null, next: [] as DayScore[] };
     const t = tides.data.tides;
     const best = bestOfDay(species, ctx, today, t, prefs);
-    // The next three good dates after today, each with its best species.
-    const byDate = new Map<string, DayScore>();
-    for (const id of species as SpeciesId[]) {
-      for (const s of nextIdealDays(id, ctx, t, prefs, { fromKey: addDays(today, 1), todayKey: today, days: 120, limit: 3 })) {
-        const prev = byDate.get(s.date);
-        if (!prev || s.score > prev.score) byDate.set(s.date, s);
-      }
-    }
-    const next = [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(0, 3);
+    // The next three good dates after today (best season first), each with its best species.
+    const next = nextGoodBeachDays(species, ctx, t, prefs, {
+      fromKey: addDays(today, 1),
+      todayKey: today,
+      days: 120,
+      limit: 3,
+    }).map((d) => d.picks[0]);
     return { best, next };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tides.data, beach, species.join(), prefs, today]);

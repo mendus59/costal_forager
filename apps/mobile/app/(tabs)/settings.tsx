@@ -197,12 +197,29 @@ export default function SettingsScreen() {
             <Chip key={d} label={d} selected={!days || days.includes(i)} onPress={() => toggleDay(i)} />
           ))}
         </View>
+        <Text style={[styles.h3]}>Next good day</Text>
+        <Text muted style={styles.help}>
+          Oysters are best September to April, mussels October to April and goose barnacles November to March. Clams,
+          geoducks and sand shrimp are good all year, within the WDFW season.
+        </Text>
+        <View style={styles.chips}>
+          <Chip
+            label="Best season only"
+            selected={!prefs.ignoreBestSeason}
+            onPress={() => setPrefs((p) => ({ ...p, ignoreBestSeason: undefined }))}
+          />
+          <Chip
+            label="Any open day"
+            selected={!!prefs.ignoreBestSeason}
+            onPress={() => setPrefs((p) => ({ ...p, ignoreBestSeason: true }))}
+          />
+        </View>
       </View>
 
       <View card>
         <Text style={styles.h2}>Your species</Text>
         <Text muted style={styles.help}>
-          Shown on Today and used for notifications.
+          Shown on Today, used for each beach's next good day, and for notifications.
         </Text>
         <View style={styles.chips}>
           {SPECIES.map((s) => (

@@ -4,7 +4,7 @@ import {
   DOH_SAFETY_MAP,
   getSpecies,
   localDateKey,
-  nextIdealDays,
+  nextGoodBeachDays,
   scoreDay,
   WDFW_BEACH_PAGE,
   WDFW_RAZOR_PAGE,
@@ -18,6 +18,7 @@ import { Chip, StatusBadge } from '@/components/Badges';
 import { DayScoreLine } from '@/components/DayScoreLine';
 import { ExternalLink } from '@/components/ExternalLink';
 import { FavoriteButton } from '@/components/FavoriteButton';
+import { NextGoodDayCard, SEARCH_DAYS } from '@/components/NextGoodDay';
 import { HourlyTides } from '@/components/HourlyTides';
 import { DIG_RULES, groupDigs, RazorDigList } from '@/components/RazorDigs';
 import { TideTable } from '@/components/TideTable';
@@ -53,7 +54,9 @@ export default function BeachScreen() {
     if (!ctx || !tides.data) return [];
     return species.map((id) => ({
       today: scoreDay(id, ctx, today, tides.data!.tides, prefs, today),
-      next: nextIdealDays(id, ctx, tides.data!.tides, prefs, { fromKey: today })[0] ?? null,
+      next:
+        nextGoodBeachDays([id], ctx, tides.data!.tides, prefs, { fromKey: today, days: SEARCH_DAYS, now: new Date() })[0] ??
+        null,
     }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tides.data, beach, prefs, today, species]);
@@ -110,6 +113,8 @@ export default function BeachScreen() {
         </ExternalLink>
       </View>
 
+      <NextGoodDayCard beach={beach} />
+
       {beach.razorBeach && (
         <View card>
           <Text style={styles.h2}>Razor clam digs at {beach.razorBeach}</Text>
@@ -145,7 +150,9 @@ export default function BeachScreen() {
           <View key={t.speciesId} style={styles.speciesBlock}>
             <DayScoreLine score={t} title={getSpecies(t.speciesId).plural} showSpecies={false} />
             <Text muted style={styles.next}>
-              {next ? `Next good day: ${relativeDay(next.date, today)}` : 'No good day in the next year with your settings'}
+              {next
+                ? `Next good day: ${relativeDay(next.date, today)}${next.outsideBestSeason ? ' (outside its best season)' : ''}`
+                : 'No good day in the next year with your settings'}
             </Text>
           </View>
         ))}
