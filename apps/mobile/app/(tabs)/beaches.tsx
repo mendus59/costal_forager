@@ -6,6 +6,7 @@ import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, TextInp
 import { Chip, StatusBadge } from '@/components/Badges';
 import { FavoriteButton } from '@/components/FavoriteButton';
 import { NextGoodDayLine } from '@/components/NextGoodDay';
+import { groupDigs, RazorDigList } from '@/components/RazorDigs';
 import { Text, View, useThemeColor } from '@/components/Themed';
 import { toContext, type Beach } from '@/lib/data';
 import { useBeaches } from '@/lib/hooks';
@@ -47,6 +48,14 @@ export default function BeachesScreen() {
     return list;
   }, [beaches.data, query, species, favoritesOnly, favoriteBeaches, today]);
 
+  // Every razor clam beach shares its area's digs, so dedupe by date and area.
+  const razorDigs = useMemo(() => {
+    if (species !== 'razor_clam') return [];
+    const seen = new Map<string, Beach['razorDigs'][number]>();
+    for (const b of beaches.data ?? []) for (const d of b.razorDigs) seen.set(`${d.date}|${d.beach}`, d);
+    return groupDigs([...seen.values()]);
+  }, [beaches.data, species]);
+
   return (
     <View style={styles.page}>
       <View style={styles.controls}>
@@ -87,6 +96,20 @@ export default function BeachesScreen() {
           data={rows}
           keyExtractor={(b) => b.bidn}
           renderItem={({ item }) => <BeachRow beach={item} />}
+          ListHeaderComponent={
+            species === 'razor_clam' ? (
+              <View style={[styles.digs, { borderColor: border }]}>
+                <Text style={styles.digsTitle}>Upcoming WDFW razor clam digs</Text>
+                {razorDigs.length ? (
+                  <RazorDigList digs={razorDigs} today={today} showBeaches />
+                ) : (
+                  <Text muted style={styles.closedFor}>
+                    No digs scheduled right now. WDFW announces digs about a week ahead.
+                  </Text>
+                )}
+              </View>
+            ) : undefined
+          }
           ItemSeparatorComponent={() => <View style={[styles.sep, { backgroundColor: border }]} />}
           contentContainerStyle={{ paddingBottom: 32 }}
           onRefresh={beaches.reload}
@@ -136,5 +159,7 @@ const styles = StyleSheet.create({
   where: { fontSize: 13, marginTop: 2 },
   badges: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6, backgroundColor: 'transparent' },
   closedFor: { fontSize: 12 },
+  digs: { borderWidth: 1, borderRadius: 10, padding: 10, marginHorizontal: 16, marginBottom: 8 },
+  digsTitle: { fontSize: 14, fontWeight: '700' },
   sep: { height: StyleSheet.hairlineWidth, marginLeft: 16 },
 });

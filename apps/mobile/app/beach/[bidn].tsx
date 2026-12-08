@@ -20,6 +20,7 @@ import { ExternalLink } from '@/components/ExternalLink';
 import { FavoriteButton } from '@/components/FavoriteButton';
 import { NextGoodDayCard, SEARCH_DAYS } from '@/components/NextGoodDay';
 import { HourlyTides } from '@/components/HourlyTides';
+import { DIG_RULES, groupDigs, RazorDigList } from '@/components/RazorDigs';
 import { TideTable } from '@/components/TideTable';
 import { WeatherCard } from '@/components/Weather';
 import { Text, View, useThemeColor } from '@/components/Themed';
@@ -114,6 +115,23 @@ export default function BeachScreen() {
 
       <NextGoodDayCard beach={beach} />
 
+      {beach.razorBeach && (
+        <View card>
+          <Text style={styles.h2}>Razor clam digs at {beach.razorBeach}</Text>
+          {beach.razorDigs.length ? (
+            <RazorDigList digs={groupDigs(beach.razorDigs)} today={today} />
+          ) : (
+            <Text style={styles.para}>No digs scheduled right now.</Text>
+          )}
+          <Text muted style={styles.small}>
+            {DIG_RULES}
+          </Text>
+          <ExternalLink href={WDFW_RAZOR_PAGE} style={[styles.link, { color: tint }]}>
+            WDFW razor clam schedule
+          </ExternalLink>
+        </View>
+      )}
+
       <View card>
         <Text style={styles.h2}>Species here</Text>
         {tides.data && (
@@ -182,9 +200,9 @@ export default function BeachScreen() {
           ))}
         </View>
         {isRazor && (
-          <ExternalLink href={WDFW_RAZOR_PAGE} style={[styles.link, { color: tint }]}>
-            Razor clam digs are announced by WDFW about a week ahead. Check the schedule.
-          </ExternalLink>
+          <Text muted style={styles.small}>
+            Open only on WDFW-approved dig days. Tentative digs show as closed until WDFW approves them.
+          </Text>
         )}
         {Platform.OS !== 'web' && selected && (
           <Pressable

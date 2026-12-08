@@ -5,6 +5,7 @@ export * from "./geo.ts";
 export * from "./noaa.ts";
 export * from "./doh.ts";
 export * from "./wdfw.ts";
+export * from "./razor-schedule.ts";
 export * from "./scoring.ts";
 export * from "./rows.ts";
 export * from "./alerts.ts";

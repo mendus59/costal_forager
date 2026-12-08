@@ -65,8 +65,10 @@ export interface BeachContext {
   } | null;
   /** For coastal beaches inside a razor clam management area. */
   razorBeach: RazorClamBeach | null;
-  /** Local dates ("YYYY-MM-DD") of announced digs for `razorBeach`. */
+  /** Local dates ("YYYY-MM-DD") of WDFW-approved digs for `razorBeach`. Razor clams are legal only on these. */
   razorDigDates: readonly string[];
+  /** Dates WDFW has tentatively scheduled but not yet approved (still closed). */
+  razorTentativeDates?: readonly string[];
   /** Species the WDFW harvest profile says are absent here. */
   absentSpecies?: readonly SpeciesId[];
 }
@@ -136,7 +138,12 @@ export function gate(speciesId: SpeciesId, beach: BeachContext, key: string, tod
   if (sp.seasonGroup === "razor") {
     return inSeason(sp, beach, key, todayKey) === "in"
       ? { legal: true, cautions: key > todayKey ? ["Digs can be cancelled if toxin tests change"] : [] }
-      : { legal: false, reason: "No razor clam dig announced for this day" };
+      : {
+          legal: false,
+          reason: beach.razorTentativeDates?.includes(key)
+            ? "Tentative dig; WDFW confirms it about a week ahead after toxin tests"
+            : "No razor clam dig scheduled for this day",
+        };
   }
   const doh = beach.doh;
   if (!doh) return { legal: false, reason: "Not monitored by DOH; check the DOH safety map" };
